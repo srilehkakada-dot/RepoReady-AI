@@ -3,6 +3,8 @@
 A web app that analyzes any public GitHub repository and produces a transparent
 health score with evidence-based findings and recommended fixes.
 
+**Live demo:** https://repoready-ai.streamlit.app
+
 ## Features
 - Detects project type (Python, Node.js, static website) and applies relevant checks
 - Evaluates documentation, testing, configuration, and project structure
