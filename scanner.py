@@ -74,6 +74,23 @@ def scan_repository(url):
         except requests.RequestException:
             pass
 
+    py_sources = {}
+    py_paths = [
+        f for f in files
+        if f.endswith(".py")
+        and not any(skip in f for skip in (".venv/", "site-packages/", "node_modules/"))
+    ][:40]
+    for path in py_paths:
+        try:
+            raw = requests.get(
+                f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}",
+                timeout=15,
+            )
+            if raw.ok and len(raw.content) <= 100_000:
+                py_sources[path] = raw.text
+        except requests.RequestException:
+            pass
+
     return {
         "owner": owner,
         "repo": repo,
@@ -81,6 +98,7 @@ def scan_repository(url):
         "files": files,
         "readme_path": readme_path,
         "readme_text": readme_text,
+        "py_sources": py_sources,
         "description": info.get("description") or "No description provided.",
         "language": info.get("language") or "Not detected",
         "stars": info.get("stargazers_count", 0),

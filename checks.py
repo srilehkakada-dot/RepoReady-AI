@@ -1,11 +1,11 @@
 import re
+from code_quality import analyze_python
 
 TEST_RE = re.compile(
     r"(^|/)(tests?|__tests__)(/|$)|(^|/)test_[^/]+\.py$|_test\.py$|\.(test|spec)\.(js|jsx|ts|tsx)$",
     re.I,
 )
-CATEGORIES = ["Documentation", "Testing", "Configuration", "Structure"]
-
+CATEGORIES = ["Documentation", "Testing", "Configuration", "Structure", "Code quality"]
 
 def detect_project_type(files):
     lower = [f.lower() for f in files]
@@ -34,6 +34,11 @@ def _item(category, name, points, passed, evidence, fix, applicable=True):
 
 def _severity(points):
     return "high" if points >= 15 else "medium" if points >= 8 else "low"
+
+def _examples(items, limit=3):
+    shown = ", ".join(items[:limit])
+    extra = len(items) - limit
+    return shown + (f" and {extra} more" if extra > 0 else "")
 
 
 def analyze(repo):
@@ -145,6 +150,40 @@ def analyze(repo):
         "Remove the file from the repository, add it to .gitignore, and rotate any secrets it contained.",
     ))
 
+    # ---------- Code quality (25) ----------
+    quality = analyze_python(repo.get("py_sources", {}))
+    q_ok = ptype == "Python" and (quality["files_checked"] + len(quality["syntax_errors"])) > 0
+
+    checks.append(_item(
+        "Code quality", "Python files have valid syntax", 5, not quality["syntax_errors"],
+        f"All {quality['files_checked']} Python files parsed successfully." if not quality["syntax_errors"]
+        else f"Syntax errors found in: {_examples(quality['syntax_errors'])}",
+        "Fix the syntax errors so the files can be parsed and run.",
+        applicable=q_ok,
+    ))
+    checks.append(_item(
+        "Code quality", "No unused imports", 8, not quality["unused_imports"],
+        "No unused imports were detected." if not quality["unused_imports"]
+        else f"{len(quality['unused_imports'])} unused import(s): {_examples(quality['unused_imports'])}",
+        "Remove imports that are never used to keep the code clean.",
+        applicable=q_ok,
+    ))
+    checks.append(_item(
+        "Code quality", "Functions are a reasonable length", 7, not quality["long_functions"],
+        "No function is longer than 50 lines." if not quality["long_functions"]
+        else f"{len(quality['long_functions'])} long function(s): {_examples(quality['long_functions'])}",
+        "Split long functions into smaller helper functions that each do one thing.",
+        applicable=q_ok,
+    ))
+    total_pub = quality["public_functions"]
+    documented = quality["documented_functions"]
+    docs_ok = total_pub == 0 or documented / total_pub >= 0.6
+    checks.append(_item(
+        "Code quality", "Public functions have docstrings", 5, docs_ok,
+        f"{documented} of {total_pub} public functions have docstrings (minimum recommended: 60%).",
+        "Add a one-line docstring to each public function explaining what it does.",
+        applicable=q_ok,
+    ))
     # ---------- Scoring ----------
     applicable = [c for c in checks if c["applicable"]]
     total = sum(c["points"] for c in applicable)

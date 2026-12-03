@@ -142,7 +142,8 @@ def render(repo, result):
             "- **Documentation (30):** README, detail level, installation, usage, license\n"
             "- **Testing (25):** automated tests, continuous integration\n"
             "- **Configuration (25):** dependency file, .gitignore\n"
-            "- **Structure (20):** folder organization, clean root, no committed .env files\n\n"
+            "- **Structure (20):** folder organization, clean root, no committed .env files\n"
+            "- **Code quality (25):** valid syntax, unused imports, function length, docstrings (Python only)\n\n"
             f"Detected project type: **{result['project_type']}**. Checks that do not apply to this type "
             "are skipped and do not affect the score."
         )
