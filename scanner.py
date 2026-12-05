@@ -52,6 +52,19 @@ def parse_url(url):
     return owner, repo
 
 
+def _fetch_raw(owner, repo, branch, path):
+    try:
+        raw = requests.get(
+            f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}",
+            timeout=15,
+        )
+        if raw.ok and len(raw.content) <= 100_000:
+            return raw.text
+    except requests.RequestException:
+        pass
+    return None
+
+
 def scan_repository(url):
     owner, repo = parse_url(url)
     info = _get(f"{API}/repos/{owner}/{repo}")
@@ -62,34 +75,18 @@ def scan_repository(url):
     readme_path = next(
         (f for f in files if "/" not in f and f.lower().startswith("readme")), None
     )
-    readme_text = ""
-    if readme_path:
-        try:
-            raw = requests.get(
-                f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{readme_path}",
-                timeout=15,
-            )
-            if raw.ok:
-                readme_text = raw.text
-        except requests.RequestException:
-            pass
+    readme_text = _fetch_raw(owner, repo, branch, readme_path) or "" if readme_path else ""
 
-    py_sources = {}
     py_paths = [
         f for f in files
         if f.endswith(".py")
         and not any(skip in f for skip in (".venv/", "site-packages/", "node_modules/"))
     ][:40]
+    py_sources = {}
     for path in py_paths:
-        try:
-            raw = requests.get(
-                f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}",
-                timeout=15,
-            )
-            if raw.ok and len(raw.content) <= 100_000:
-                py_sources[path] = raw.text
-        except requests.RequestException:
-            pass
+        text = _fetch_raw(owner, repo, branch, path)
+        if text is not None:
+            py_sources[path] = text
 
     return {
         "owner": owner,

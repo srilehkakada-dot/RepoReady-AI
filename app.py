@@ -2,6 +2,7 @@ from html import escape
 
 import streamlit as st
 
+from ai_agent import generate_roadmap
 from checks import analyze
 from scanner import ScanError, scan_repository
 
@@ -70,7 +71,7 @@ def load_repo(url):
     return scan_repository(url)
 
 
-def render(repo, result):
+def render_summary(repo, result):
     score = result["score"]
     color = score_color(score)
 
@@ -111,44 +112,80 @@ def render(repo, result):
             f'<div class="sub">{v["earned"]} of {v["total"]} points</div></div>',
             unsafe_allow_html=True,
         )
-
     st.write("")
-    tab1, tab2, tab3 = st.tabs(["Priority improvements", "Passed checks", "How scoring works"])
 
-    with tab1:
-        if not result["issues"]:
-            st.success("No issues found. This repository passes every applicable check.")
-        for c in result["issues"]:
-            sev = c["severity"]
-            st.markdown(
-                f'<div class="issue {sev}"><div class="head">'
-                f'<span class="badge">{sev.upper()}</span><b>{escape(c["name"])}</b>'
-                f'<span class="pts">-{c["points"]} pts</span></div>'
-                f'<div class="ev"><b>Evidence:</b> {escape(c["evidence"])}</div>'
-                f'<div class="ev"><b>Recommended fix:</b> {escape(c["fix"])}</div></div>',
-                unsafe_allow_html=True,
-            )
 
-    with tab2:
-        if not result["passed"]:
-            st.info("No checks passed yet.")
-        for c in result["passed"]:
-            st.markdown(f"✅ **{c['name']}**  \n{c['evidence']}")
-
-    with tab3:
+def render_issues(result):
+    if not result["issues"]:
+        st.success("No issues found. This repository passes every applicable check.")
+    for c in result["issues"]:
+        sev = c["severity"]
         st.markdown(
-            "The score is calculated with fixed, transparent rules. The same repository always "
-            "receives the same score.\n\n"
-            "- **Documentation (30):** README, detail level, installation, usage, license\n"
-            "- **Testing (25):** automated tests, continuous integration\n"
-            "- **Configuration (25):** dependency file, .gitignore\n"
-            "- **Structure (20):** folder organization, clean root, no committed .env files\n"
-            "- **Code quality (25):** valid syntax, unused imports, function length, docstrings (Python only)\n\n"
-            f"Detected project type: **{result['project_type']}**. Checks that do not apply to this type "
-            "are skipped and do not affect the score."
+            f'<div class="issue {sev}"><div class="head">'
+            f'<span class="badge">{sev.upper()}</span><b>{escape(c["name"])}</b>'
+            f'<span class="pts">-{c["points"]} pts</span></div>'
+            f'<div class="ev"><b>Evidence:</b> {escape(c["evidence"])}</div>'
+            f'<div class="ev"><b>Recommended fix:</b> {escape(c["fix"])}</div></div>',
+            unsafe_allow_html=True,
         )
-        if result["skipped"]:
-            st.caption("Skipped: " + ", ".join(c["name"] for c in result["skipped"]))
+
+
+def render_ai(repo, result):
+    with st.spinner("Generating AI roadmap..."):
+        plan, error = generate_roadmap(repo, result)
+    if error:
+        st.info(error)
+        return
+    if not plan:
+        return
+    st.markdown(f"**Summary:** {plan.get('summary', '')}")
+    for r in plan.get("roadmap", []):
+        st.markdown(
+            f"**{r.get('priority')}. {r.get('task')}** (effort: {r.get('effort')})  \n"
+            f"{r.get('why')}  \n"
+            f"*Based on finding: {r.get('finding')}*"
+        )
+    if plan.get("resume_description"):
+        st.markdown("**Suggested resume description**")
+        st.code(plan["resume_description"], language=None)
+
+
+def render_passed(result):
+    if not result["passed"]:
+        st.info("No checks passed yet.")
+    for c in result["passed"]:
+        st.markdown(f"✅ **{c['name']}**  \n{c['evidence']}")
+
+
+def render_scoring(result):
+    st.markdown(
+        "The score is calculated with fixed, transparent rules. The same repository always "
+        "receives the same score.\n\n"
+        "- **Documentation (30):** README, detail level, installation, usage, license\n"
+        "- **Testing (25):** automated tests, continuous integration\n"
+        "- **Configuration (25):** dependency file, .gitignore\n"
+        "- **Structure (20):** folder organization, clean root, no committed .env files\n"
+        "- **Code quality (25):** valid syntax, unused imports, function length, docstrings (Python only)\n\n"
+        f"Detected project type: **{result['project_type']}**. Checks that do not apply to this type "
+        "are skipped and do not affect the score."
+    )
+    if result["skipped"]:
+        st.caption("Skipped: " + ", ".join(c["name"] for c in result["skipped"]))
+
+
+def render(repo, result):
+    render_summary(repo, result)
+    tab1, tab_ai, tab2, tab3 = st.tabs(
+        ["Priority improvements", "AI roadmap", "Passed checks", "How scoring works"]
+    )
+    with tab1:
+        render_issues(result)
+    with tab_ai:
+        render_ai(repo, result)
+    with tab2:
+        render_passed(result)
+    with tab3:
+        render_scoring(result)
 
 
 st.markdown(
@@ -182,7 +219,7 @@ if submitted:
 else:
     a, b, c = st.columns(3)
     a.markdown(card("1. Paste", "Repository URL", "Any public GitHub repository"), unsafe_allow_html=True)
-    b.markdown(card("2. Analyze", "Automated checks", "Documentation, tests, configuration, structure"),
+    b.markdown(card("2. Analyze", "Automated checks", "Documentation, tests, configuration, code quality"),
                unsafe_allow_html=True)
     c.markdown(card("3. Improve", "Clear action plan", "Evidence and a fix for every issue"),
                unsafe_allow_html=True)

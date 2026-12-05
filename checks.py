@@ -1,4 +1,5 @@
 import re
+
 from code_quality import analyze_python
 
 TEST_RE = re.compile(
@@ -6,6 +7,7 @@ TEST_RE = re.compile(
     re.I,
 )
 CATEGORIES = ["Documentation", "Testing", "Configuration", "Structure", "Code quality"]
+
 
 def detect_project_type(files):
     lower = [f.lower() for f in files]
@@ -34,6 +36,7 @@ def _item(category, name, points, passed, evidence, fix, applicable=True):
 
 def _severity(points):
     return "high" if points >= 15 else "medium" if points >= 8 else "low"
+
 
 def _examples(items, limit=3):
     shown = ", ".join(items[:limit])
@@ -184,6 +187,7 @@ def analyze(repo):
         "Add a one-line docstring to each public function explaining what it does.",
         applicable=q_ok,
     ))
+
     # ---------- Scoring ----------
     applicable = [c for c in checks if c["applicable"]]
     total = sum(c["points"] for c in applicable)
